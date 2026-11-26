@@ -6,9 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
-	"strconv"
 )
 
 func CheckPlayer(w http.ResponseWriter, r *http.Request) {
@@ -66,32 +67,27 @@ func CheckPlayer(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery == "bot=true" {
 		var postString = []byte(leaderboardPayload)
 		req2, err := http.NewRequest("POST", leaderboardEndpoint, bytes.NewBuffer(postString))
-		req2.Header.Set("Content-Type", "application/json")
 		if err == nil {
+			req2.Header.Set("Content-Type", "application/json")
 			client2 := &http.Client{
 				Timeout: 30 * time.Second,
 			}
 			resp2, err := client2.Do(req2)
 			if err == nil {
 				defer resp2.Body.Close()
-				var body2 map[string]interface{}
+				var body2 struct {
+					Result string `json:"content"`
+				}
 				if err = json.NewDecoder(resp2.Body).Decode(&body2); err == nil {
-					switch body2["content"].(type) {
-						case string: {
-							data := body2["content"].(string)
-							data = strings.ReplaceAll(data, "&lt;\\/td&gt;&lt;td&gt;&lt;span class=\\\"mc_font\\\"&gt;&lt;a href=\\\"\\/hypixel\\/player\\/stats\\/", "")
-							splits := strings.SplitN(data, os.Getenv("PLAYER_NAME"), 2)
-							if len(splits) == 2 {
-								splits := strings.Split(splits[0], ";")
-								leaderboardPos, err = strconv.Atoi(splits[len(splits)-1])
-								if err != nil {
-									leaderboardPos = -7
-								}
-							} else {
-								leaderboardPos = -6
-							}
+					name := strings.ToLower(os.Getenv("PLAYER_NAME"))
+					re := regexp.MustCompile(`&lt;tr&gt;\s*&lt;td&gt;(\d+)&lt;\\/td&gt;\s*&lt;td[^&]*data-order=\\"` + regexp.QuoteMeta(strings.ToLower(name)) + `\\"`)
+					if m := re.FindStringSubmatch(body2.Result); m != nil {
+						leaderboardPos, err = strconv.Atoi(m[1])
+						if err != nil {
+							leaderboardPos = -7
 						}
-						default: leaderboardPos = -5
+					} else {
+						leaderboardPos = -6
 					}
 				} else {
 					leaderboardPos = -4
